@@ -2,8 +2,8 @@
 
 Jogo relaxante de juntar três peças iguais, com viagem pelo mundo e roleta diária de prémios.
 
-- 📱 **[Descarregar o APK (Android)](https://github.com/mlguilherme/pecas-zen-android/releases/latest/download/pecas-zen.apk)**
-- 🌐 **[Jogar no navegador](https://mlguilherme.github.io/Pecas_Zen.html)**
+- 📱 **[Descarregar o APK (Android)](https://github.com/mlguilherme/pecas-zen/releases/latest/download/pecas-zen.apk)**
+- 🌐 **[Jogar no navegador](https://mlguilherme.github.io/pecas-zen/)**
 
 Para instalar o APK no Android, abre o ficheiro descarregado e permite a instalação de «fontes desconhecidas» quando o telemóvel pedir.
 
