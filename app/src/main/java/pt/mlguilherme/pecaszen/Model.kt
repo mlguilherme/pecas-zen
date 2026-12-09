@@ -242,7 +242,15 @@ class Progress(ctx: Context) {
     var vibrate: Boolean
         get() = p.getBoolean("vibrate", true)
         set(v) = p.edit().putBoolean("vibrate", v).apply()
+    var sound: Boolean
+        get() = p.getBoolean("sound", true)
+        set(v) = p.edit().putBoolean("sound", v).apply()
+    var music: Boolean
+        get() = p.getBoolean("music", true)
+        set(v) = p.edit().putBoolean("music", v).apply()
 
     fun boosters(b: Booster) = int("b_${b.key}", 3)
     fun setBoosters(b: Booster, v: Int) = put("b_${b.key}", v)
+    fun levelStars(n: Int) = int("ls_$n", 0)
+    fun setLevelStars(n: Int, v: Int) = put("ls_$n", v)
 }
