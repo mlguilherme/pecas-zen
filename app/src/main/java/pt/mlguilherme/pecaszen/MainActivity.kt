@@ -27,12 +27,12 @@ class MainActivity : Activity(), GameView.Listener {
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         private const val CONTINUE_PRICE = 60
         private const val PACK_PRICE = 400
+        private const val SPIN_PRICE = 200
         private val GREEN = intArrayOf(Color.rgb(120, 230, 150), Color.rgb(30, 150, 90))
         private val TEAL = intArrayOf(Color.rgb(110, 220, 200), Color.rgb(15, 125, 110))
         private val ORANGE = intArrayOf(Color.rgb(255, 205, 70), Color.rgb(240, 120, 0))
         private val BLUE = intArrayOf(Color.rgb(110, 190, 255), Color.rgb(30, 100, 210))
         private val PURPLE = intArrayOf(Color.rgb(190, 140, 255), Color.rgb(105, 55, 190))
-        private val PINK = intArrayOf(Color.rgb(255, 140, 190), Color.rgb(215, 40, 120))
         private val GREY = intArrayOf(Color.rgb(200, 195, 185), Color.rgb(125, 118, 108))
         private val TEXT_DARK = Color.rgb(80, 50, 20)
     }
@@ -56,7 +56,6 @@ class MainActivity : Activity(), GameView.Listener {
         root = FrameLayout(this)
         setContentView(root)
         showTitle()
-        checkTournamentRollover()
     }
 
     override fun onResume() {
@@ -197,8 +196,7 @@ class MainActivity : Activity(), GameView.Listener {
             setPadding(dp(40), 0, dp(40), dp(50))
         }
         col.add(button("▶  Jogar", GREEN, 30f) { showMap() }, 0)
-        if (prog.lastDaily != Tournament.today()) col.add(button("🎁  Prémio diário", PINK) { claimDaily() }, 14)
-        col.add(button("🏆  Torneio semanal", ORANGE) { showTournament() }, 14)
+        col.add(button("🎡  Roleta diária", ORANGE) { showSpin() }, 14)
         col.add(button("⚙  Definições", PURPLE) { showSettings() }, 14)
         root.addView(col, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
     }
@@ -232,10 +230,9 @@ class MainActivity : Activity(), GameView.Listener {
         fun round(s: String, colors: IntArray, onClick: () -> Unit) = button(s, colors, 20f, onClick).apply {
             setPadding(0, 0, 0, 0)
         }
-        val daily = prog.lastDaily != Tournament.today()
-        val giftBtn = round("🎁", if (daily) PINK else GREY) { claimDaily() }
+        val daily = prog.lastSpin != Daily.today()
+        val giftBtn = round("🎡", if (daily) ORANGE else GREY) { showSpin() }
         top.addView(giftBtn, LinearLayout.LayoutParams(dp(46), dp(46)))
-        top.addView(round("🏆", ORANGE) { showTournament() }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(5) })
         top.addView(round("🛒", BLUE) { showShop() }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(5) })
         top.addView(round("⚙", PURPLE) { showSettings() }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(5) })
         root.addView(top, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
@@ -305,18 +302,13 @@ class MainActivity : Activity(), GameView.Listener {
         val hard = LevelGenerator.params(level).hard
         var coins = minOf(10 + level / 20, 40) + stars * 2
         if (hard) coins *= 2
-        var points = 10 + stars * 5 + if (hard) 20 else 0
-        if (!first) {
-            coins /= 2
-            points /= 2
-        }
+        if (!first) coins /= 2
         val old = prog.levelStars(level)
         if (stars > old) {
             prog.stars += stars - old
             prog.setLevelStars(level, stars)
         }
         prog.coins += coins
-        prog.tPoints += points
         val last = level >= LevelGenerator.MAX_LEVEL
         if (first && !last) prog.level = level + 1
 
@@ -344,7 +336,6 @@ class MainActivity : Activity(), GameView.Listener {
                 start()
             }
             root.postDelayed({ sound.play(Sfx.COIN) }, 1300)
-            p.add(text("+$points pontos de torneio 🏆", 16f, TEXT_DARK, false), 4)
             if (last && first) {
                 p.add(text("🎉 Completaste todos os ${LevelGenerator.MAX_LEVEL} níveis! És um mestre Zen!", 18f, Color.rgb(20, 120, 100)), 10)
             } else if (first && Destinations.index(level + 1) != Destinations.index(level)) {
@@ -446,88 +437,63 @@ class MainActivity : Activity(), GameView.Listener {
         return true
     }
 
-    // ---------------- prémio, torneio, loja, definições ----------------
+    // ---------------- roleta, loja, definições ----------------
 
-    private fun claimDaily() {
-        if (prog.lastDaily == Tournament.today()) {
-            showPopup("🎁 Prémio diário", { closePopup() }) { p ->
-                p.add(text("Já recebeste o prémio de hoje.\nVolta amanhã!", 17f, TEXT_DARK), 10)
-                p.add(button("OK", GREY, 18f) { closePopup() }, 14)
-            }
-            return
-        }
-        prog.lastDaily = Tournament.today()
-        val b = Booster.values().random()
-        prog.coins += 50
-        prog.setBoosters(b, prog.boosters(b) + 1)
-        sound.play(Sfx.WIN)
-        val back = { if (screen == Screen.MAP) showMap() else showTitle() }
-        showPopup("🎁 Prémio diário", back) { p ->
-            p.add(text("🎉", 52f), 6)
-            p.add(text("+50 🪙", 26f, TEXT_DARK), 6)
-            p.add(text("+1 ${b.emoji} ${b.title}", 20f, TEXT_DARK), 4)
-            p.add(text("Volta amanhã para mais.", 14f, TEXT_DARK, false), 8)
-            p.add(button("Obrigado!", GREEN, 20f) { back() }, 14)
-        }
+    private val prizes = listOf("50🪙", "↶", "100🪙", "💡", "250🪙", "🔀", "🎁", "500🪙")
+    private val weights = intArrayOf(22, 14, 20, 14, 10, 12, 5, 3)
+
+    private fun award(i: Int): String = when (i) {
+        0 -> { prog.coins += 50; "50 moedas" }
+        1 -> { prog.setBoosters(Booster.UNDO, prog.boosters(Booster.UNDO) + 1); "1 Desfazer" }
+        2 -> { prog.coins += 100; "100 moedas" }
+        3 -> { prog.setBoosters(Booster.HINT, prog.boosters(Booster.HINT) + 1); "1 Dica" }
+        4 -> { prog.coins += 250; "250 moedas" }
+        5 -> { prog.setBoosters(Booster.SHUFFLE, prog.boosters(Booster.SHUFFLE) + 1); "1 Baralhar" }
+        6 -> { Booster.values().forEach { prog.setBoosters(it, prog.boosters(it) + 1) }; "1 booster de cada" }
+        else -> { prog.coins += 500; "500 moedas" }
     }
 
-    private fun checkTournamentRollover() {
-        val week = Tournament.week()
-        if (prog.tWeek == week) return
-        val old = prog.tWeek
-        val pts = prog.tPoints
-        prog.tWeek = week
-        prog.tPoints = 0
-        if (old > 0 && pts > 0) {
-            val rank = Tournament.standings(old, 1.0, pts).indexOfFirst { it.first == Tournament.PLAYER } + 1
-            val reward = Tournament.reward(rank)
-            prog.coins += reward
-            showPopup("🏆 Torneio terminado", { closePopup() }) { p ->
-                p.add(text("Ficaste em ${rank}º lugar com $pts pontos!", 18f, TEXT_DARK), 10)
-                p.add(text("Prémio: +$reward 🪙", 22f, TEXT_DARK), 8)
-                p.add(button("Boa!", GREEN, 20f) { closePopup(); refreshTop() }, 14)
-            }
-        }
-    }
-
-    private fun showTournament() {
-        checkTournamentRollover()
-        if (popup != null) return
-        val list = Tournament.standings(Tournament.week(), Tournament.progress(), prog.tPoints)
-        val rank = list.indexOfFirst { it.first == Tournament.PLAYER } + 1
-        val left = Tournament.msLeft()
-        showPopup("🏆 Torneio", { closePopup() }) { p ->
-            p.add(text("Termina em ${left / 86_400_000L}d ${(left / 3_600_000L) % 24}h", 14f, TEXT_DARK, false), 6)
-            p.add(text("A tua posição: ${rank}º  •  ${prog.tPoints} pts", 19f, TEXT_DARK), 6)
-            p.add(text("Prémios: 1º 500🪙 • 2º–3º 250🪙 • até 10º 100🪙 • restantes 25🪙", 12f, TEXT_DARK, false), 4)
-            list.forEachIndexed { i, (name, pts) ->
-                val medal = when (i) {
-                    0 -> "🥇"
-                    1 -> "🥈"
-                    2 -> "🥉"
-                    else -> "${i + 1}."
+    private fun showSpin() {
+        val back = { if (screen == Screen.MAP) showMap() else closePopup() }
+        showPopup("Roleta diária", back) { p ->
+            val wheel = WheelView(this, prizes, sound)
+            p.addView(wheel, LinearLayout.LayoutParams(MATCH, dp(290)).apply { topMargin = dp(8) })
+            val result = text("", 18f, TEXT_DARK)
+            p.add(result, 4)
+            val free = prog.lastSpin != Daily.today()
+            val btn = button(if (free) "Rodar grátis!" else "Rodar por $SPIN_PRICE 🪙", ORANGE, 22f) {}
+            btn.setOnClickListener {
+                if (wheel.spinning) return@setOnClickListener
+                if (prog.lastSpin == Daily.today()) {
+                    if (prog.coins < SPIN_PRICE) {
+                        toast("Moedas insuficientes"); return@setOnClickListener
+                    }
+                    prog.coins -= SPIN_PRICE
                 }
-                val me = name == Tournament.PLAYER
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = if (me) gradient(ORANGE, 14) else gradient(intArrayOf(Color.rgb(255, 255, 250), Color.rgb(245, 235, 212)), 14, Color.rgb(215, 190, 150))
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                prog.lastSpin = Daily.today()
+                sound.play(Sfx.CLICK)
+                result.text = ""
+                var roll = kotlin.random.Random.nextInt(weights.sum())
+                var idx = 0
+                while (roll >= weights[idx]) {
+                    roll -= weights[idx]; idx++
                 }
-                val color = if (me) Color.WHITE else TEXT_DARK
-                row.addView(text(medal, 16f, color), LinearLayout.LayoutParams(dp(40), WRAP))
-                row.addView(text(name, 16f, color, me).apply { gravity = Gravity.START }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                row.addView(text("$pts", 16f, color))
-                p.add(row, 5)
+                wheel.spin(idx) {
+                    result.text = "Ganhaste: ${award(idx)}! 🎉"
+                    sound.play(Sfx.WIN)
+                    btn.text = "Rodar por $SPIN_PRICE 🪙"
+                    refreshTop()
+                }
             }
-            p.add(button("Fechar", GREY, 18f) { closePopup() }, 14)
+            p.add(btn, 10)
+            p.add(button("Fechar", GREY, 18f) { if (!wheel.spinning) back() }, 10)
         }
     }
 
     private fun showShop() {
         showPopup("Loja", { closePopup(); refreshTop() }) { p ->
             p.add(text("Tens ${prog.coins} 🪙", 20f, TEXT_DARK), 8)
-            p.add(text("Ganha moedas a passar níveis, no prémio diário e no torneio.", 13f, TEXT_DARK, false), 2)
+            p.add(text("Ganha moedas a passar níveis e na roleta diária.", 13f, TEXT_DARK, false), 2)
             for (b in Booster.values()) {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -584,7 +550,7 @@ class MainActivity : Activity(), GameView.Listener {
         showPopup("Definições", { closePopup() }) { p ->
             addToggles(p)
             p.add(button("❓ Como jogar", BLUE, 17f) { showHelp() }, 14)
-            p.add(text("Peças Zen 1.1 — joga totalmente offline.", 12f, TEXT_DARK, false), 12)
+            p.add(text("Peças Zen 1.2 — joga totalmente offline.", 12f, TEXT_DARK, false), 12)
             p.add(button("Fechar", GREY, 18f) { closePopup() }, 10)
         }
     }
@@ -603,7 +569,7 @@ class MainActivity : Activity(), GameView.Listener {
                 row.addView(text(s, 14f, TEXT_DARK, false).apply { gravity = Gravity.START; setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, WRAP, 1f))
                 p.add(row, 8)
             }
-            p.add(text("Boosters: ↶ Desfazer, 💡 Dica e 🔀 Baralhar. Menos boosters = mais estrelas ⭐ e pontos de torneio. A cada 10 níveis há um nível difícil 🔥 com o dobro das moedas.", 14f, TEXT_DARK, false), 10)
+            p.add(text("Boosters: ↶ Desfazer, 💡 Dica e 🔀 Baralhar. Menos boosters = mais estrelas ⭐. A cada 10 níveis há um nível difícil 🔥 com o dobro das moedas. Roda a roleta todos os dias para ganhar prémios! 🎡", 14f, TEXT_DARK, false), 10)
             p.add(button("Percebi!", GREEN, 20f) { closePopup() }, 14)
         }
     }

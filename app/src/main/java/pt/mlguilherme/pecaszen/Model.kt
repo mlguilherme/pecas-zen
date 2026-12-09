@@ -173,39 +173,10 @@ object Destinations {
     fun round(level: Int) = (level - 1) / PER_ROUND
 }
 
-object Tournament {
-    const val PLAYER = "Tu"
-    private const val DAY = 86_400_000L
-    private const val WEEK = 7 * DAY
-    private val BOTS = listOf(
-        "Ana", "Bruno", "Carla", "Diogo", "Eva", "Filipe", "Gabriela", "Hugo", "Inês", "João",
-        "Kátia", "Luís", "Marta", "Nuno", "Olga", "Pedro", "Rita", "Sara", "Tiago", "Vera",
-        "Rui", "Joana", "Miguel", "Sofia", "André", "Beatriz", "Ricardo", "Leonor", "Tomás"
-    )
-
-    fun localNow(): Long {
+object Daily {
+    fun today(): Long {
         val now = System.currentTimeMillis()
-        return now + TimeZone.getDefault().getOffset(now)
-    }
-
-    fun today() = localNow() / DAY
-    fun week() = localNow() / WEEK
-    fun progress() = (localNow() % WEEK).toDouble() / WEEK
-    fun msLeft() = WEEK - localNow() % WEEK
-
-    fun standings(week: Long, progress: Double, playerPoints: Int): List<Pair<String, Int>> {
-        val bots = BOTS.mapIndexed { i, name ->
-            val r = Random(week * 1000 + i)
-            name to ((60 + r.nextInt(1200)) * progress).toInt()
-        }
-        return (bots + (PLAYER to playerPoints)).sortedByDescending { it.second }
-    }
-
-    fun reward(rank: Int) = when {
-        rank == 1 -> 500
-        rank <= 3 -> 250
-        rank <= 10 -> 100
-        else -> 25
+        return (now + TimeZone.getDefault().getOffset(now)) / 86_400_000L
     }
 }
 
@@ -230,15 +201,9 @@ class Progress(ctx: Context) {
     var stars: Int
         get() = int("stars", 0)
         set(v) = put("stars", v)
-    var tPoints: Int
-        get() = int("t_points", 0)
-        set(v) = put("t_points", v)
-    var tWeek: Long
-        get() = p.getLong("t_week", 0L)
-        set(v) = p.edit().putLong("t_week", v).apply()
-    var lastDaily: Long
-        get() = p.getLong("last_daily", -1L)
-        set(v) = p.edit().putLong("last_daily", v).apply()
+    var lastSpin: Long
+        get() = p.getLong("last_spin", -1L)
+        set(v) = p.edit().putLong("last_spin", v).apply()
     var vibrate: Boolean
         get() = p.getBoolean("vibrate", true)
         set(v) = p.edit().putBoolean("vibrate", v).apply()

@@ -1,5 +1,6 @@
 package pt.mlguilherme.pecaszen
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,9 +14,11 @@ import android.graphics.Typeface
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.OverScroller
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -347,5 +350,94 @@ class TitleView(context: Context) : View(context) {
         outlinedText(c, text, "Zen", w / 2, h * 0.34f, w * 0.2f, Color.WHITE, Color.rgb(15, 80, 70))
         c.restore()
         postInvalidateOnAnimation()
+    }
+}
+
+class WheelView(context: Context, private val labels: List<String>, private val sound: Sound) : View(context) {
+    private var angle = 0f
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+    }
+    private val rect = RectF()
+    private val path = Path()
+    var spinning = false
+        private set
+
+    fun spin(target: Int, done: () -> Unit) {
+        if (spinning) return
+        spinning = true
+        val seg = 360f / labels.size
+        val norm = ((-(target + 0.5f) * seg) % 360f + 360f) % 360f
+        val end = angle - angle % 360f + 360f * 6 + norm
+        var lastSeg = floor(angle / seg).toInt()
+        ValueAnimator.ofFloat(angle, end).apply {
+            duration = 4200
+            interpolator = DecelerateInterpolator(2.2f)
+            addUpdateListener {
+                angle = it.animatedValue as Float
+                val s = floor(angle / seg).toInt()
+                if (s != lastSeg) {
+                    lastSeg = s
+                    sound.play(Sfx.TICK, vol = 0.5f)
+                }
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    spinning = false
+                    done()
+                }
+            })
+            start()
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = minOf(w, h) / 2 * 0.86f
+        val cx = w / 2
+        val cy = h / 2 + r * 0.06f
+        val seg = 360f / labels.size
+        paint.color = Color.argb(90, 0, 0, 0)
+        c.drawCircle(cx, cy + r * 0.05f, r * 1.06f, paint)
+        paint.color = Color.rgb(160, 115, 60)
+        c.drawCircle(cx, cy, r * 1.06f, paint)
+        rect.set(cx - r, cy - r, cx + r, cy + r)
+        val colors = intArrayOf(Color.rgb(40, 160, 130), Color.rgb(255, 250, 236), Color.rgb(240, 150, 60), Color.rgb(236, 222, 190))
+        for (i in labels.indices) {
+            paint.color = colors[i % colors.size]
+            c.drawArc(rect, -90f + angle + i * seg, seg, true, paint)
+        }
+        for (i in labels.indices) {
+            c.save()
+            c.rotate(angle + (i + 0.5f) * seg, cx, cy)
+            text.textSize = r * 0.17f
+            text.color = if (i % 2 == 0) Color.WHITE else Color.rgb(80, 50, 20)
+            c.drawText(labels[i], cx, cy - r * 0.62f, text)
+            c.restore()
+        }
+        for (i in 0 until labels.size * 2) {
+            val a = Math.toRadians((angle + i * seg / 2 - 90).toDouble())
+            paint.color = Color.WHITE
+            c.drawCircle(cx + (r * cos(a)).toFloat(), cy + (r * sin(a)).toFloat(), r * 0.025f, paint)
+        }
+        paint.shader = RadialGradient(cx - r * 0.05f, cy - r * 0.05f, r * 0.2f, Color.rgb(255, 240, 150), Color.rgb(230, 120, 0), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, r * 0.16f, paint)
+        paint.shader = null
+        path.reset()
+        path.moveTo(cx, cy - r * 0.82f)
+        path.lineTo(cx - r * 0.12f, cy - r * 1.14f)
+        path.lineTo(cx + r * 0.12f, cy - r * 1.14f)
+        path.close()
+        paint.color = Color.rgb(15, 110, 95)
+        c.drawPath(path, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = r * 0.02f
+        paint.color = Color.WHITE
+        c.drawPath(path, paint)
+        paint.style = Paint.Style.FILL
     }
 }

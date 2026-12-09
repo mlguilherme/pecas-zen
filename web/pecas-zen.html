@@ -38,7 +38,6 @@ body{font-family:'Trebuchet MS',system-ui,sans-serif;user-select:none;-webkit-us
 .linha{display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap}
 .item{display:flex;align-items:center;gap:10px;text-align:left;border-radius:16px;padding:8px 10px;border:2px solid rgb(215,190,150);background:linear-gradient(rgb(255,255,250),rgb(245,235,212))}
 .item .info{flex:1}
-.item.eu{background:linear-gradient(rgb(255,205,70),rgb(240,120,0));color:#fff;border-color:#fff}
 .estrelas{font-size:44px;letter-spacing:6px;color:rgb(255,180,0)}
 .toast{position:fixed;left:50%;bottom:14%;transform:translateX(-50%);background:rgba(10,60,55,.94);color:#fff;padding:10px 18px;border-radius:20px;z-index:90;font-size:15px;max-width:90%;text-align:center;font-weight:700}
 canvas.ic{vertical-align:middle}
@@ -114,22 +113,14 @@ const DESTS=DEST_DATA.map(([name,emoji],i)=>{const h=(i*137)%360;return{name,emo
 const LEVELS_PER=25,PER_ROUND=LEVELS_PER*DESTS.length;
 const destIndex=l=>Math.floor((l-1)/LEVELS_PER)%DESTS.length,destFor=l=>DESTS[destIndex(l)],roundOf=l=>Math.floor((l-1)/PER_ROUND);
 
-const DAY=86400000,WEEK=7*DAY;
-const BOTS=['Ana','Bruno','Carla','Diogo','Eva','Filipe','Gabriela','Hugo','Inês','João','Kátia','Luís','Marta','Nuno','Olga','Pedro','Rita','Sara','Tiago','Vera',
-  'Rui','Joana','Miguel','Sofia','André','Beatriz','Ricardo','Leonor','Tomás'];
-const Torneio={PLAYER:'Tu',
-  agora:()=>Date.now()-new Date().getTimezoneOffset()*60000,
-  hoje(){return Math.floor(this.agora()/DAY)},semana(){return Math.floor(this.agora()/WEEK)},
-  progresso(){return(this.agora()%WEEK)/WEEK},falta(){return WEEK-this.agora()%WEEK},
-  classificacao(semana,prog,pts){return[...BOTS.map((n,i)=>[n,Math.floor((60+new R(semana*1000+i).int(1200))*prog)]),[this.PLAYER,pts]].sort((a,b)=>b[1]-a[1])},
-  premio:r=>r===1?500:r<=3?250:r<=10?100:25};
+const today=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);
 
 const BOOSTERS=[{key:'undo',emoji:'↶',title:'Desfazer',price:50,desc:'Devolve a última peça ao tabuleiro.'},
   {key:'hint',emoji:'💡',title:'Dica',price:40,desc:'Mostra peças que podes juntar.'},
   {key:'shuffle',emoji:'🔀',title:'Baralhar',price:60,desc:'Mistura as peças do tabuleiro.'}];
 const P={g:(k,d)=>{const v=localStorage.getItem('pecas_zen.'+k);return v==null?d:JSON.parse(v)},s:(k,v)=>localStorage.setItem('pecas_zen.'+k,JSON.stringify(v))};
 const Prog={};
-[['level',1],['coins',100],['stars',0],['tPoints',0],['tWeek',0],['lastDaily',-1],['vibrate',true],['sound',true],['music',true]].forEach(([k,d])=>
+[['level',1],['coins',100],['stars',0],['lastSpin',-1],['vibrate',true],['sound',true],['music',true]].forEach(([k,d])=>
   Object.defineProperty(Prog,k,{get:()=>P.g(k,d),set:v=>P.s(k,v)}));
 Prog.levelStars=n=>P.g('ls_'+n,0);Prog.setLevelStars=(n,v)=>P.s('ls_'+n,v);
 const nBoost=b=>P.g('b_'+b.key,3),setBoost=(b,v)=>P.s('b_'+b.key,v);
@@ -147,6 +138,7 @@ const note=n=>440*Math.pow(2,(n-69)/12);
 function bell(a,start,m,vol,dur=.8){const f=note(m);tone(a,start,dur,f,f,vol,0,4);tone(a,start,dur*.6,f*2.76,f*2.76,vol*.25,0,7);tone(a,start,dur*.35,f*5.4,f*5.4,vol*.1,0,9)}
 const SFX={
   CLICK:[.05,a=>tone(a,0,.04,1300,900,.4,0,8)],
+  TICK:[.03,a=>tone(a,0,.02,2200,2000,.35,1,6)],
   MATCH:[.9,a=>{bell(a,0,79,.4);bell(a,.06,84,.3);bell(a,.12,88,.22,.7)}],
   INVALID:[.14,a=>tone(a,0,.12,200,160,.45,1,6)],
   UNDO:[.25,a=>{tone(a,0,.22,900,380,.35,0,4);noise(a,0,.2,.15,4,.15)}],
@@ -237,14 +229,12 @@ function canvasEcra(){const cv=$('canvas',{class:'full'}),el=$('div',{class:'ecr
 function ajustar(o){const d=devicePixelRatio||1;o.W=o.el.clientWidth;o.H=o.el.clientHeight;o.cv.width=o.W*d;o.cv.height=o.H*d;o.ctx=o.cv.getContext('2d');o.ctx.setTransform(d,0,0,d,0,0);o.d=d}
 function loop(o){let ult=performance.now();const f=now=>{if(!o.el.isConnected&&o.iniciado)return;o.iniciado=true;const dt=Math.min(.05,(now-ult)/1000);ult=now;
   if(o.W)o.frame(dt);requestAnimationFrame(f)};requestAnimationFrame(f)}
-const refrescar=()=>{const a=App.atual;if(a instanceof Mapa)a.atualizar();else if(a instanceof Titulo)App.mostrar(new Titulo())};
 
 // ---------- título ----------
 class Titulo{
   constructor(){Object.assign(this,canvasEcra());this.time=0;this.pecas=[];new ResizeObserver(()=>ajustar(this)).observe(this.el);
     this.el.append($('div',{class:'menu'},botao('▶  Jogar',GR.GREEN,()=>App.mostrar(new Mapa()),30),
-      Prog.lastDaily!==Torneio.hoje()?botao('🎁  Prémio diário',GR.PINK,()=>premioDiario()):null,
-      botao('🏆  Torneio semanal',GR.ORANGE,()=>torneio()),botao('⚙  Definições',GR.PURPLE,()=>definicoes())));loop(this)}
+      botao('🎡  Roleta diária',GR.ORANGE,()=>roleta()),botao('⚙  Definições',GR.PURPLE,()=>definicoes())));loop(this)}
   frame(dt){const{ctx:c,W,H}=this;this.time+=dt;
     while(this.pecas.length<18)this.pecas.push({x:Math.random()*W,y:this.cheio?H+Math.random()*H*.3+40:Math.random()*H,v:H*(.03+Math.random()*.06),
       s:W*(.12+Math.random()*.1),rot:(Math.random()-.5)*50,vr:(Math.random()-.5)*40,type:RND.int(EMOJIS.length)});
@@ -264,9 +254,9 @@ class Mapa{
     new ResizeObserver(()=>{ajustar(this);if(this.scroll==null)this.scroll=this.yOf(Prog.level)-this.H*.6;this.clamp()}).observe(this.el);
     this.chips=$('div',{style:{display:'flex',gap:'6px',flex:1,flexWrap:'wrap'}});
     const red=(e,g,f)=>{const b=botao(e,g,f,21);b.classList.add('redondo');return b};
-    this.gift=red('🎁',GR.PINK,()=>premioDiario(()=>this.atualizar()));
+    this.gift=red('�',GR.ORANGE,()=>roleta(()=>this.atualizar()));
     this.jogar=botao('',GR.GREEN,()=>introNivel(Prog.level),22);
-    this.el.append($('div',{class:'topo'},this.chips,this.gift,red('🏆',GR.ORANGE,()=>torneio()),red('🛒',GR.BLUE,()=>loja(()=>this.atualizar())),
+    this.el.append($('div',{class:'topo'},this.chips,this.gift,red('🛒',GR.BLUE,()=>loja(()=>this.atualizar())),
       red('⚙',GR.PURPLE,()=>definicoes())),$('div',{class:'baixo'},this.jogar));this.atualizar();
     let drag=null;
     this.cv.addEventListener('pointerdown',e=>{drag={y:e.clientY,s:this.scroll,moved:0,t:performance.now(),ly:e.clientY};this.vel=0;this.cv.setPointerCapture(e.pointerId)});
@@ -275,10 +265,10 @@ class Mapa{
     this.cv.addEventListener('pointerup',e=>{if(!drag)return;if(drag.moved<8){this.vel=0;const r=this.cv.getBoundingClientRect();this.toque(e.clientX-r.left,e.clientY-r.top)}
       else if(performance.now()-drag.t>80)this.vel=0;drag=null});
     this.cv.addEventListener('wheel',e=>{this.scroll+=e.deltaY;this.clamp();e.preventDefault()},{passive:false});loop(this)}
-  atualizar(){const daily=Prog.lastDaily!==Torneio.hoje();
+  atualizar(){const daily=Prog.lastSpin!==today();
     this.chips.replaceChildren($('span',{class:'chip'},'⭐ '+Prog.stars),$('span',{class:'chip'},'🪙 '+Prog.coins));
     this.jogar.textContent='▶  Jogar nível '+Prog.level;this.gift.classList.toggle('pulsa',daily);
-    this.gift.style.background=`linear-gradient(${(daily?GR.PINK:GR.GREY).join(',')})`}
+    this.gift.style.background=`linear-gradient(${(daily?GR.ORANGE:GR.GREY).join(',')})`}
   yOf(n){return this.T-M-(n-1)*S}
   xOf(n){return this.W/2+Math.sin(n*.85)*this.W*.27}
   clamp(){if(this.H)this.scroll=Math.max(0,Math.min(this.T-this.H,this.scroll))}
@@ -492,10 +482,9 @@ function usarBooster(g,b){if(g.locked)return;const n=nBoost(b);
     botao('Cancelar',GR.GREY,()=>p.fechar(),18)],true);g.modal(p)}
 
 function vitoria(g){g.pop=true;const level=g.level,stars=g.boostersUsed===0?3:g.boostersUsed<=2?2:1,first=level===Prog.level,hard=params(level).hard;
-  let coins=Math.min(10+Math.floor(level/20),40)+stars*2;if(hard)coins*=2;let points=10+stars*5+(hard?20:0);
-  if(!first){coins=Math.floor(coins/2);points=Math.floor(points/2)}
+  let coins=Math.min(10+Math.floor(level/20),40)+stars*2;if(hard)coins*=2;if(!first)coins=Math.floor(coins/2);
   const old=Prog.levelStars(level);if(stars>old){Prog.stars+=stars-old;Prog.setLevelStars(level,stars)}
-  Prog.coins+=coins;Prog.tPoints+=points;const last=level>=MAX_LEVEL;if(first&&!last)Prog.level=level+1;
+  Prog.coins+=coins;const last=level>=MAX_LEVEL;if(first&&!last)Prog.level=level+1;
   const ests=[0,1,2].map(()=>$('span',{style:{color:'rgb(215,200,180)',display:'inline-block',fontSize:'56px'}},'★'));
   ests.forEach((e,k)=>{if(k<stars)setTimeout(()=>{e.style.color='rgb(255,190,0)';e.animate([{transform:'scale(2)'},{transform:'scale(1)'}],{duration:350,easing:'cubic-bezier(.34,2.2,.64,1)'});
     Som.play('STAR',1,1+k*.12)},450+k*380)});
@@ -505,7 +494,7 @@ function vitoria(g){g.pop=true;const level=g.level,stars=g.boostersUsed===0?3:g.
   let extra=null;
   if(first&&last)extra=t(`🎉 Completaste todos os ${MAX_LEVEL} níveis! És um mestre Zen!`,'t',{color:'rgb(20,120,100)'});
   else if(first&&destIndex(level+1)!==destIndex(level)){const d=destFor(level+1);extra=t(`✈ Novo destino: ${d.emoji} ${d.name}!`,'t',{color:'rgb(20,120,100)'})}
-  popup('Nível concluído!',[$('div',{class:'linha'},ests),moedas,t(`+${points} pontos de torneio 🏆`,'t peq'),extra,
+  popup('Nível concluído!',[$('div',{class:'linha'},ests),moedas,extra,
     level<MAX_LEVEL?botao('Seguinte ▶',GR.GREEN,()=>{App.mostrar(new Mapa());introNivel(level+1)},24):null,
     botao('🗺  Mapa',GR.BLUE,()=>App.mostrar(new Mapa()),18)])}
 
@@ -514,25 +503,30 @@ function derrota(g){const p=popup('Barra cheia!',[t('😢','t',{fontSize:'52px'}
     else toast(`Moedas insuficientes (tens ${Prog.coins})`)},18),
   botao('↻  Tentar de novo',GR.ORANGE,()=>App.mostrar(new Jogo(g.level)),18),botao('Desistir',GR.GREY,()=>App.mostrar(new Mapa()),18)]);g.modal(p)}
 
-function premioDiario(depois){
-  if(Prog.lastDaily===Torneio.hoje()){const p=popup('🎁 Prémio diário',[t('Já recebeste o prémio de hoje.\nVolta amanhã!'),botao('OK',GR.GREY,()=>p.fechar(),18)],true);return}
-  Prog.lastDaily=Torneio.hoje();const b=BOOSTERS[RND.int(3)];Prog.coins+=50;setBoost(b,nBoost(b)+1);Som.play('WIN');
-  const p=popup('🎁 Prémio diário',[t('🎉','t',{fontSize:'52px'}),t('+50 🪙','t grande'),t(`+1 ${b.emoji} ${b.title}`),t('Volta amanhã para mais.','t peq'),
-    botao('Obrigado!',GR.GREEN,()=>p.fechar(),20)],true);p.onClose=depois||refrescar}
+const SPIN_PRICE=200;
+const PREMIOS=[['50🪙',22,'50 moedas',()=>Prog.coins+=50],['↶',14,'1 Desfazer',()=>setBoost(BOOSTERS[0],nBoost(BOOSTERS[0])+1)],
+  ['100🪙',20,'100 moedas',()=>Prog.coins+=100],['💡',14,'1 Dica',()=>setBoost(BOOSTERS[1],nBoost(BOOSTERS[1])+1)],
+  ['250🪙',10,'250 moedas',()=>Prog.coins+=250],['🔀',12,'1 Baralhar',()=>setBoost(BOOSTERS[2],nBoost(BOOSTERS[2])+1)],
+  ['🎁',5,'1 booster de cada',()=>BOOSTERS.forEach(b=>setBoost(b,nBoost(b)+1))],['500🪙',3,'500 moedas',()=>Prog.coins+=500]];
+function roleta(depois){const sz=280,d=devicePixelRatio||1,cv=$('canvas',{width:sz*d,height:sz*d,style:{width:sz+'px',height:sz+'px',alignSelf:'center'}}),c=cv.getContext('2d');c.scale(d,d);
+  let ang=0,girando=false;const SEC=['rgb(40,160,130)','rgb(255,250,236)','rgb(240,150,60)','rgb(236,222,190)'];
+  const desenhar=()=>{const R0=sz/2-8,cx=sz/2,cy=sz/2+4;c.clearRect(0,0,sz,sz);c.save();c.translate(cx,cy);c.rotate(ang*Math.PI/180);
+    for(let i=0;i<8;i++){c.fillStyle=SEC[i%4];c.beginPath();c.moveTo(0,0);c.arc(0,0,R0,(-90+i*45)*Math.PI/180,(-90+(i+1)*45)*Math.PI/180);c.closePath();c.fill();
+      c.save();c.rotate((i*45+22.5)*Math.PI/180);c.font=`bold 20px ${FONT}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle=i%2?'rgb(80,50,20)':'#fff';c.fillText(PREMIOS[i][0],0,-R0*.66);c.restore()}
+    c.strokeStyle='rgb(160,115,60)';c.lineWidth=10;c.beginPath();c.arc(0,0,R0,0,Math.PI*2);c.stroke();c.fillStyle='#fff';
+    for(let i=0;i<16;i++){const a=i*Math.PI/8;c.beginPath();c.arc(Math.cos(a)*R0,Math.sin(a)*R0,2.5,0,Math.PI*2);c.fill()}c.restore();
+    const g=c.createRadialGradient(cx-6,cy-6,0,cx,cy,26);g.addColorStop(0,'rgb(255,240,150)');g.addColorStop(1,'rgb(230,120,0)');c.fillStyle=g;c.beginPath();c.arc(cx,cy,24,0,Math.PI*2);c.fill();
+    c.strokeStyle='#fff';c.lineWidth=3;c.stroke();c.fillStyle='rgb(15,110,95)';c.beginPath();c.moveTo(cx-14,2);c.lineTo(cx+14,2);c.lineTo(cx,30);c.closePath();c.fill();c.stroke()};
+  desenhar();const gratis=()=>Prog.lastSpin!==today();
+  const msg=t(''),bt=botao('',GR.ORANGE,()=>{if(girando)return;if(!gratis()){if(Prog.coins<SPIN_PRICE)return toast('Moedas insuficientes');Prog.coins-=SPIN_PRICE}else Prog.lastSpin=today();
+    girando=true;msg.textContent='';const tot=PREMIOS.reduce((a,p)=>a+p[1],0);let x=Math.random()*tot,i=0;while(x>=PREMIOS[i][1]){x-=PREMIOS[i][1];i++}
+    const a0=ang,alvo=a0-(a0%360)+360*6+(360-(i*45+22.5))+(Math.random()*30-15),t0=performance.now();let ult=Math.floor(a0/45);
+    const anim=()=>{const f=Math.min(1,(performance.now()-t0)/4200),e=1-Math.pow(1-f,4.4);ang=a0+(alvo-a0)*e;const s=Math.floor(ang/45);if(s!==ult){ult=s;Som.play('TICK',.5)}desenhar();
+      if(f<1)return requestAnimationFrame(anim);girando=false;PREMIOS[i][3]();Som.play('WIN');msg.textContent=`Ganhaste: ${PREMIOS[i][2]}! 🎉`;rotulo();depois&&depois()};anim()},22);
+  const rotulo=()=>bt.textContent=gratis()?'Rodar grátis!':`Rodar por ${SPIN_PRICE} 🪙`;rotulo();
+  const p=popup('Roleta diária',[cv,msg,bt,botao('Fechar',GR.GREY,()=>{if(!girando)p.fechar()},18)]);return p}
 
-function verificarTorneio(){const week=Torneio.semana();if(Prog.tWeek===week)return;const old=Prog.tWeek,pts=Prog.tPoints;Prog.tWeek=week;Prog.tPoints=0;
-  if(old>0&&pts>0){const rank=Torneio.classificacao(old,1,pts).findIndex(x=>x[0]===Torneio.PLAYER)+1,rw=Torneio.premio(rank);Prog.coins+=rw;
-    const p=popup('🏆 Torneio terminado',[t(`Ficaste em ${rank}º lugar com ${pts} pontos!`),t(`Prémio: +${rw} 🪙`,'t grande'),botao('Boa!',GR.GREEN,()=>p.fechar(),20)],true);p.onClose=refrescar}}
-
-function torneio(){verificarTorneio();const list=Torneio.classificacao(Torneio.semana(),Torneio.progresso(),Prog.tPoints),
-  rank=list.findIndex(x=>x[0]===Torneio.PLAYER)+1,left=Torneio.falta();
-  const p=popup('🏆 Torneio',[t(`Termina em ${Math.floor(left/DAY)}d ${Math.floor(left/3600000)%24}h`,'t peq'),t(`A tua posição: ${rank}º  •  ${Prog.tPoints} pts`),
-    t('Prémios: 1º 500🪙 • 2º–3º 250🪙 • até 10º 100🪙 • restantes 25🪙','t peq'),
-    list.map(([name,pts],i)=>{const me=name===Torneio.PLAYER;return $('div',{class:'item'+(me?' eu':'')},$('b',{style:{width:'36px'}},['🥇','🥈','🥉'][i]||`${i+1}.`),
-      $('div',{class:'info',style:{fontWeight:me?'800':'400'}},name),$('b',{},String(pts)))}),
-    botao('Fechar',GR.GREY,()=>p.fechar(),18)],true)}
-
-function loja(depois){const p=popup('Loja',[t(`Tens ${Prog.coins} 🪙`,'t grande'),t('Ganha moedas a passar níveis, no prémio diário e no torneio.','t peq'),
+function loja(depois){const p=popup('Loja',[t(`Tens ${Prog.coins} 🪙`,'t grande'),t('Ganha moedas a passar níveis e na roleta diária.','t peq'),
   BOOSTERS.map(b=>$('div',{class:'item'},$('div',{class:'info'},t(`${b.emoji} ${b.title} (${nBoost(b)})`),t(b.desc,'t peq')),
     botao(`${b.price}🪙`,GR.GREEN,()=>{if(comprar(b)){p.fechar();loja(depois)}},16,{padding:'8px 10px'}))),
   botao(`🎁 Pacote: 3 de cada — ${PACK_PRICE} 🪙`,GR.PURPLE,()=>{if(Prog.coins<PACK_PRICE)return toast('Moedas insuficientes');
@@ -540,16 +534,15 @@ function loja(depois){const p=popup('Loja',[t(`Tens ${Prog.coins} 🪙`,'t grand
   botao('Fechar',GR.GREY,()=>p.fechar(),18)],true);p.onClose=depois}
 
 function definicoes(){const p=popup('Definições',[...toggles(),botao('❓ Como jogar',GR.BLUE,()=>{p.fechar();ajuda()},17),
-  t('Peças Zen 1.1 — joga totalmente offline.','t peq'),botao('Fechar',GR.GREY,()=>p.fechar(),18)],true)}
+  t('Peças Zen 1.2 — joga totalmente offline.','t peq'),botao('Fechar',GR.GREY,()=>p.fechar(),18)],true)}
 
 function ajuda(){const rows=[[0,'Toca numa peça livre para a levar para a barra em baixo.'],[12,'Junta 3 peças iguais na barra e elas desaparecem.'],
   [20,'As peças escuras estão tapadas: liberta-as primeiro.'],[33,'Se a barra encher (7 peças), perdes. Limpa o tabuleiro para ganhar!']];
   const p=popup('Como jogar',[rows.map(([ty,s])=>$('div',{class:'linha',style:{flexWrap:'nowrap',justifyContent:'flex-start',textAlign:'left'}},icon(ty,44),t(s,'t peq'))),
-    t('Boosters: ↶ Desfazer, 💡 Dica e 🔀 Baralhar. Menos boosters = mais estrelas ⭐ e pontos de torneio. A cada 10 níveis há um nível difícil 🔥 com o dobro das moedas.','t peq'),
+    t('Boosters: ↶ Desfazer, 💡 Dica e 🔀 Baralhar. Menos boosters = mais estrelas ⭐. A cada 10 níveis há um nível difícil 🔥 com o dobro das moedas. Roda a roleta todos os dias para ganhar prémios! 🎡','t peq'),
     botao('Percebi!',GR.GREEN,()=>p.fechar(),20)],true)}
 
 App.mostrar(new Titulo());
-verificarTorneio();
 </script>
 </body>
 </html>

@@ -14,7 +14,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-enum class Sfx { CLICK, MATCH, INVALID, UNDO, HINT, SHUFFLE, WARN, WIN, LOSE, STAR, COIN, FANFARE }
+enum class Sfx { CLICK, TICK, MATCH, INVALID, UNDO, HINT, SHUFFLE, WARN, WIN, LOSE, STAR, COIN, FANFARE }
 
 class Sound(private val ctx: Context, private val prog: Progress) {
     private val rate = 22050
@@ -140,6 +140,7 @@ class Sound(private val ctx: Context, private val prog: Progress) {
 
     private fun synth(s: Sfx): DoubleArray = when (s) {
         Sfx.CLICK -> buf(0.05).also { tone(it, 0.0, 0.04, 1300.0, 900.0, 0.4, 0, 8.0) }
+        Sfx.TICK -> buf(0.03).also { tone(it, 0.0, 0.02, 2200.0, 2000.0, 0.35, 1, 6.0) }
         Sfx.MATCH -> buf(0.9).also {
             bell(it, 0.0, 79, 0.4)
             bell(it, 0.06, 84, 0.3)
